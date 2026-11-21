@@ -78,14 +78,15 @@ const AddKnowledgeSpace: FC<Props> = ({ modal, onChange, selectedSpaces }) => {
 
   useInfiniteScroll(
     async () => {
-      if (!spacesQuery.hasNextPage || spacesQuery.isFetchingNextPage) return { list: [] }
+      if (!spacesQuery.hasNextPage || spacesQuery.isFetchingNextPage || spacesQuery.isFetchNextPageError)
+        return { list: [] }
       await spacesQuery.fetchNextPage()
       return { list: [] }
     },
     {
       target: listRef,
-      isNoMore: () => spacesQuery.hasNextPage === false,
-      reloadDeps: [spacesQuery.hasNextPage, spacesQuery.isFetchingNextPage],
+      isNoMore: () => spacesQuery.hasNextPage === false || spacesQuery.isFetchNextPageError,
+      reloadDeps: [spacesQuery.hasNextPage, spacesQuery.isFetchingNextPage, spacesQuery.isFetchNextPageError],
     },
   )
 
