@@ -42,9 +42,11 @@ export class ChatClient extends DifyClient {
 
     if (query === undefined && 'user' in (inputOrRequest as ChatMessageRequest)) {
       payload = inputOrRequest as ChatMessageRequest
+      ensureNonEmptyString(payload.user, 'user')
+      ensureNonEmptyString(payload.query, 'query', Infinity)
       shouldStream = payload.response_mode === 'streaming'
     } else {
-      ensureNonEmptyString(query, 'query')
+      ensureNonEmptyString(query, 'query', Infinity)
       ensureNonEmptyString(user, 'user')
       payload = {
         inputs: inputOrRequest,
@@ -58,22 +60,17 @@ export class ChatClient extends DifyClient {
       }
     }
 
-    ensureNonEmptyString(payload.user, 'user')
-    ensureNonEmptyString(payload.query, 'query')
-
-    if (shouldStream) {
-      return this.http.requestStream<ChatMessageResponse>({
-        method: 'POST',
-        path: '/chat-messages',
-        data: payload,
-      })
-    }
-
-    return this.http.request<ChatMessageResponse>({
+    const options = {
       method: 'POST',
       path: '/chat-messages',
       data: payload,
-    })
+      unboundedBodyStringFields: ['query'],
+    } as const
+    if (shouldStream) {
+      return this.http.requestStream<ChatMessageResponse>(options)
+    }
+
+    return this.http.request<ChatMessageResponse>(options)
   }
 
   stopChatMessage(taskId: string, user: string): Promise<DifyResponse<SuccessResponse>> {

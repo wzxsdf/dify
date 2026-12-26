@@ -17,6 +17,7 @@ describe('ChatClient', () => {
     expect(request).toHaveBeenCalledWith({
       method: 'POST',
       path: '/chat-messages',
+      unboundedBodyStringFields: ['query'],
       data: {
         inputs: { input: 'x' },
         query: 'hello',
@@ -41,6 +42,7 @@ describe('ChatClient', () => {
     expect(requestStream).toHaveBeenCalledWith({
       method: 'POST',
       path: '/chat-messages',
+      unboundedBodyStringFields: ['query'],
       data: {
         inputs: { input: 'x' },
         query: 'hello',
@@ -48,6 +50,39 @@ describe('ChatClient', () => {
         response_mode: 'streaming',
       },
     })
+  })
+
+  it.each(['blocking', 'streaming'] as const)(
+    'sends long chat queries unchanged in %s mode with either calling convention',
+    async (mode) => {
+      const { client, fetchMock } = createHttpClient()
+      const chat = new ChatClient(client)
+      const query = 'x'.repeat(10001)
+      const payload = { inputs: {}, query, user: 'user', response_mode: mode }
+      fetchMock.mockImplementation(() => new Response(mode === 'streaming' ? 'data: {}\n\n' : '{}'))
+
+      await chat.createChatMessage(payload)
+      await chat.createChatMessage({}, query, 'user', mode === 'streaming')
+
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+      for (const [, init] of fetchMock.mock.calls) {
+        expect(JSON.parse((init as RequestInit).body as string)).toEqual(payload)
+      }
+    },
+  )
+
+  it('still rejects blank queries and oversized IDs before sending chat messages', async () => {
+    const { client, fetchMock } = createHttpClient()
+    const chat = new ChatClient(client)
+    const longId = 'x'.repeat(10001)
+
+    expect(() => chat.createChatMessage({}, ' ', 'user')).toThrow(ValidationError)
+    expect(() => chat.createChatMessage({ query: '', user: 'user' })).toThrow(ValidationError)
+    expect(() => chat.createChatMessage({}, 'hi', longId)).toThrow(ValidationError)
+    await expect(
+      chat.createChatMessage({ inputs: {}, query: 'hi', user: 'user', conversation_id: longId }),
+    ).rejects.toThrow(ValidationError)
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('stops chat messages', async () => {
